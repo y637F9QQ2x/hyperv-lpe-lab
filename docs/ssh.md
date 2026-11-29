@@ -64,11 +64,33 @@ Then check that `icacls` lists no other account for the file.
 ## Guest side
 
 `guest\Install-HvLabGuestSsh.ps1` does the guest part. Copy it and the two
-`.pub` files into the guest (for example through an enhanced session, or with
-`Copy-VMFile` from an elevated host shell when the Guest Service Interface is
-enabled), then run it elevated in the guest:
+`.pub` files into the guest. `Copy-VMFile` does that from an elevated host
+shell while the VM runs; it needs the Guest Service Interface integration
+service, which is off by default:
 
 ```powershell
+# elevated, on the host
+Enable-VMIntegrationService -VMName '<vm name>' -Name 'Guest Service Interface'
+foreach ($file in '<repository>\guest\Install-HvLabGuestSsh.ps1', '<operator home>\.ssh\hvlab_admin_ed25519.pub', '<operator home>\.ssh\hvlab_user_ed25519.pub') {
+    Copy-VMFile -Name '<vm name>' -SourcePath $file -DestinationPath ('C:\hvlab-setup\' + (Split-Path -Leaf $file)) -CreateFullPath -FileSource Host
+}
+Disable-VMIntegrationService -VMName '<vm name>' -Name 'Guest Service Interface'   # optional, back to the default
+```
+
+`<operator home>` is the operator's `$HOME`. The integration service name is
+localized on hosts with another display language;
+`Get-VMIntegrationService -VMName '<vm name>'` lists the names.
+
+An enhanced session works too: copy the script through it, and pass the keys
+as text. `-AdminPublicKey` and `-UserPublicKey` accept either a path to a
+`.pub` file or the key line itself, so you can paste the line that
+`Get-Content <operator home>\.ssh\hvlab_admin_ed25519.pub` prints on the host
+(and the same for the user key), in double quotes, in place of the path.
+
+Then run the script elevated in the guest:
+
+```powershell
+cd C:\hvlab-setup
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Install-HvLabGuestSsh.ps1 -AdminPublicKey .\hvlab_admin_ed25519.pub -StandardUser <guest-user> -UserPublicKey .\hvlab_user_ed25519.pub -AllowFrom <host address on the lab switch>
 ```
 

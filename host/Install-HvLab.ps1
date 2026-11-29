@@ -248,7 +248,8 @@ foreach ($item in @(Get-HvLabAncestorProblem -Path $InstallRoot)) { $hostProblem
 foreach ($item in @(Get-HvLabSearchPathProblem -PathValue ([Environment]::GetEnvironmentVariable('Path', 'Machine')))) { $hostProblems.Add($item) }
 if ($hostProblems.Count -gt 0) {
     throw ("Nothing was changed. Another account could replace the worker, or a DLL that the SYSTEM tasks load:`n  " +
-        ($hostProblems -join "`n  ") + "`nSee docs\trust-model.md, The path to the worker is protected.")
+        ($hostProblems -join "`n  ") + "`nWhy: docs\trust-model.md, The path to the worker is protected." +
+        "`nHow to fix it: docs\trust-model.md, When the installer refuses a folder.")
 }
 
 $ruleName = $null

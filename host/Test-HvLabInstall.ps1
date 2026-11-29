@@ -22,7 +22,11 @@
         line, has no $(ArgN) placeholder, is enabled, and its security
         descriptor gives change rights to SYSTEM and Administrators only.
       - With -RunStatus, the Status task runs for this account and returns a
-        fresh result.
+        fresh result. Its detail lists the IPv4 addresses that the guest
+        reports, which is where GuestAddress in the config comes from.
+
+    The checks are printed as a table (text), so they also show when the
+    script runs with powershell.exe -File.
 
     Exit codes: 0 all checks passed, 2 usage error or the shell is elevated,
     3 at least one check failed.
@@ -171,11 +175,16 @@ if ($RunStatus) {
     $detail = "exit $code"
     if ($code -eq 0 -and $json) {
         $status = $json | ConvertFrom-Json
-        $detail = "VM '$($status.VmName)' is $($status.StateAfter)"
+        # The addresses come from the guest; only dotted IPv4 text is printed.
+        $addresses = @(@($status.IPv4) | Where-Object { [string]$_ -match '^\d{1,3}(\.\d{1,3}){3}\z' }) -join ', '
+        if (-not $addresses) { $addresses = 'none reported yet' }
+        $detail = "VM '$($status.VmName)' is $($status.StateAfter); IPv4 $addresses"
     }
     Add-HvLabCheck -Name 'Status task run by this account' -Ok ($code -eq 0) -Detail $detail
 }
 
-$checks
+# Formatted to text here: a table that PowerShell is still formatting when the
+# script calls exit is dropped, and under -File the console then shows nothing.
+$checks | Format-Table -AutoSize -Wrap | Out-String -Width 4096
 if (@($checks | Where-Object { -not $_.Ok }).Count -gt 0) { exit 3 }
 exit 0

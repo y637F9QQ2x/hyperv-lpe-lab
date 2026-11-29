@@ -87,6 +87,27 @@ Describe 'Repository files' {
         }
     }
 
+    It 'prints the Test-HvLabInstall checks as text before the script exits' {
+        # A table that PowerShell is still formatting when a script calls exit
+        # is dropped, so under -File the checks would never reach the console.
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'host\Test-HvLabInstall.ps1'), [ref]$tokens, [ref]$errors)
+        $outputs = @($ast.EndBlock.Statements | Where-Object {
+                $_ -is [System.Management.Automation.Language.PipelineAst] -and
+                $_.PipelineElements[0] -is [System.Management.Automation.Language.CommandExpressionAst] -and
+                $_.PipelineElements[0].Expression -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                $_.PipelineElements[0].Expression.VariablePath.UserPath -eq 'checks'
+            })
+        Assert-HvLabTrue ($outputs.Count -gt 0) 'the script writes $checks at the top level'
+        foreach ($pipeline in $outputs) {
+            $last = $pipeline.PipelineElements[$pipeline.PipelineElements.Count - 1]
+            $name = $null
+            if ($last -is [System.Management.Automation.Language.CommandAst]) { $name = $last.GetCommandName() }
+            Assert-HvLabTrue (@('Out-String', 'Out-Host') -contains $name) "'$($pipeline.Extent.Text)' ends in Out-String or Out-Host"
+        }
+    }
+
     It 'gives every script comment-based help' {
         foreach ($file in @($scripts | Where-Object { $_.Extension -eq '.ps1' -and $_.DirectoryName -notmatch '\\tests$' })) {
             $text = [System.IO.File]::ReadAllText($file.FullName)

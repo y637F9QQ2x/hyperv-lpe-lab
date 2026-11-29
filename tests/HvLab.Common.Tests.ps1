@@ -496,6 +496,33 @@ Describe 'Config file' {
         Assert-HvLabThrow { Get-HvLabConfig -Path (Join-Path $TestDrive 'missing.json') } 'missing file'
     }
 
+    It 'refuses the example file by its placeholders and accepts it once they are replaced' {
+        $example = Join-Path $PSScriptRoot '..\config\hvlab.example.json'
+        $raw = Get-Content -LiteralPath $example -Raw | ConvertFrom-Json
+        $values = [ordered]@{}
+        foreach ($property in $raw.PSObject.Properties) { $values[$property.Name] = $property.Value }
+        foreach ($name in @('GuestAddress', 'AdminAccount', 'UserAccount')) {
+            Assert-HvLabTrue ([string]$values[$name] -match '^<.*>$') "the example holds a placeholder for $name"
+        }
+        $message = $null
+        try { $null = Get-HvLabConfig -Path $example } catch { $message = $_.Exception.Message }
+        Assert-HvLabTrue ($null -ne $message -and $message -like '*GuestAddress is still the placeholder ''<guest-address>'' from config\hvlab.example.json*') "the example is refused by name: $message"
+        $lifecycle = Get-HvLabConfig -Path $example -LifecycleOnly
+        Assert-HvLabEqual 'lab1' $lifecycle.Lab 'the lifecycle scripts can read the example before it is edited'
+
+        $values.GuestAddress = '192.0.2.10'
+        $path = Write-TestConfig -Values $values -Name 'example-admin.json'
+        $message = $null
+        try { $null = Get-HvLabConfig -Path $path } catch { $message = $_.Exception.Message }
+        Assert-HvLabTrue ($null -ne $message -and $message -like '*AdminAccount is still the placeholder ''<guest-admin>''*') "an account placeholder is refused by name: $message"
+
+        $values.AdminAccount = 'labadmin'
+        $values.UserAccount = 'labuser'
+        $config = Get-HvLabConfig -Path (Write-TestConfig -Values $values -Name 'example-filled.json')
+        Assert-HvLabEqual '192.0.2.10' $config.GuestAddress 'the edited example loads'
+        Assert-HvLabEqual 'labuser' $config.UserAccount 'user account'
+    }
+
     It 'needs only Lab for lifecycle use' {
         $path = Write-TestConfig -Values ([ordered]@{ Lab = 'lab2' }) -Name 'lifecycle.json'
         $config = Get-HvLabConfig -Path $path -LifecycleOnly
@@ -616,6 +643,12 @@ Describe 'ACL checks on real files' {
         Assert-HvLabEqual 1 @(Get-HvLabSecurityRightProblem -Security $security -Mask ($replace -bor 0x4) -Label 'x').Count 'add subfolder counts when the mask has it'
         $security.AddAccessRule((Get-TestRule -Sid 'S-1-5-11' -Rights 'Modify'))
         Assert-HvLabTrue ((@(Get-HvLabSecurityRightProblem -Security $security -Mask $replace -Label 'x') -match 'S-1-5-11').Count -gt 0) 'Modify on the folder itself is reported'
+        # The account name comes first and the SID last; the name is localized,
+        # so it is compared with what the lookup returns, not with a literal.
+        $named = Format-HvLabPrincipal -Sid 'S-1-5-11'
+        Assert-HvLabTrue ($named -ne 'S-1-5-11' -and $named.EndsWith(', S-1-5-11')) "a well-known SID is named, with the SID last: $named"
+        Assert-HvLabTrue (@(Get-HvLabSecurityRightProblem -Security $security -Mask $replace -Label 'x' | Where-Object { $_.EndsWith(" to $named") }).Count -gt 0) 'the grant names the account before the SID'
+        Assert-HvLabEqual 'S-1-5-21-1-2-3-1001' (Format-HvLabPrincipal -Sid 'S-1-5-21-1-2-3-1001') 'a SID without a name stays as it is'
         $security.SetOwner([System.Security.Principal.SecurityIdentifier]::new('S-1-5-21-1-2-3-1001'))
         Assert-HvLabTrue ((@(Get-HvLabSecurityRightProblem -Security $security -Mask $replace -Label 'x') -match 'owned by S-1-5-21-1-2-3-1001').Count -gt 0) 'an ordinary owner is reported'
     }

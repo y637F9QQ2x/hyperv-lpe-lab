@@ -181,6 +181,8 @@ with Process Monitor; the PATH check does not depend on it.
 
 The installer stops before it changes anything when one of these checks
 fails, and names the folder and the account.
+[When the installer refuses a folder](#when-the-installer-refuses-a-folder)
+says how to clear it without weakening the check.
 
 ### The tasks themselves are protected
 
@@ -226,6 +228,47 @@ PowerShell Direct or any guest credential.
   KDNET firewall rule and the lab folder. It deletes the lab folder only when
   its `install.json` names this lab, this folder and this install root, and
   its ACL passes the same check as at install; otherwise it changes nothing.
+
+## When the installer refuses a folder
+
+The installer and `Test-HvLabInstall.ps1` name each folder, the rights and
+the account, with the account's SID last, for example:
+
+```
+PATH folder: C:\DevTools\bin grants Modify, Synchronize (0x001301BF) to NT AUTHORITY\Authenticated Users, S-1-5-11
+```
+
+A folder created directly under `C:\` gets such an entry from `C:\`, and the
+account that created it gets full control and is its owner. The check stays
+as it is; clear it in one of these ways, then run the installer again:
+
+- **A folder in the machine PATH:** remove it from the machine PATH (System
+  Properties, Environment Variables, System variables). If you still want it
+  on your own PATH, add it to your user PATH instead; the SYSTEM tasks do not
+  read that.
+- **A folder above the install root:** use the default install root
+  `%ProgramData%\HyperVLpeLab` (leave out `-InstallRoot`), which passes on a
+  default Windows installation.
+- **Either kind:** tighten the folder, so that only SYSTEM and Administrators
+  can change it. In an elevated shell:
+
+  ```powershell
+  icacls '<folder>' /inheritance:d
+  icacls '<folder>' /remove:g *S-1-5-11 *S-1-5-32-545
+  icacls '<folder>' /grant '*S-1-5-32-545:(OI)(CI)RX'
+  ```
+
+  The first command turns the inherited entries into the folder's own, the
+  second removes every grant for Authenticated Users and Users, and the third
+  gives Users read and execute back. Add the SID of every other account that
+  the message names, such as the account that created the folder, to the
+  second command. When the message says that an account owns the folder, also
+  run `icacls '<folder>' /setowner *S-1-5-32-544`, which makes Administrators
+  the owner.
+
+  After that, only administrators can add or change files in the folder, so a
+  tool that updates itself there needs an elevated shell. That is what the
+  check asks for.
 
 ## The guest is untrusted
 

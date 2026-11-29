@@ -132,10 +132,24 @@ passphrase needs `ssh-agent`, because the scripts never prompt
 ([docs/ssh.md](docs/ssh.md#host-side)).
 
 Set `GuestAddress`, `AdminAccount` and `UserAccount`. The example values
-(`192.0.2.10`, `<guest-admin>`, `<guest-user>`) are placeholders, and the
-account placeholders are refused until you replace them. Unknown settings are
+(`<guest-address>`, `<guest-admin>`, `<guest-user>`) are placeholders, and
+they are refused, by name, until you replace them. Unknown settings are
 refused too, so a typo does not pass silently. `$env:HVLAB_CONFIG` or
 `-ConfigPath` can point to another file.
+
+To find `GuestAddress`, start the VM and read the address that the guest
+reports. As the operator, in `<repository>\host`, in a shell started with
+`pwsh -NoProfile -ExecutionPolicy RemoteSigned`:
+
+```powershell
+.\Invoke-HvLabVm.ps1 -Lab lab1 -Action Start
+.\Invoke-HvLabVm.ps1 -Lab lab1 -Action Status
+```
+
+Use an address from the `IPv4` value of the Status output. It is empty until
+the guest has booted and reports its addresses; then run Status again. These
+two commands already work while the config still holds the placeholders,
+because they read only `Lab` and `InstallRoot` from it.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -154,10 +168,33 @@ refused too, so a typo does not pass silently. `$env:HVLAB_CONFIG` or
 ### 3. Install the public keys (guest, elevated)
 
 Copy `guest\Install-HvLabGuestSsh.ps1` and the two `.pub` files into the
-guest. If the script came from a download in the guest, run `Unblock-File`
-on it. Then run in an elevated Windows PowerShell there:
+guest. SSH does not work yet, so copy them with `Copy-VMFile` from an
+elevated shell on the host while the VM runs. It needs the Guest Service
+Interface integration service, which is off by default:
 
 ```powershell
+# elevated, on the host
+Enable-VMIntegrationService -VMName '<vm name>' -Name 'Guest Service Interface'
+foreach ($file in '<repository>\guest\Install-HvLabGuestSsh.ps1', '<operator home>\.ssh\hvlab_admin_ed25519.pub', '<operator home>\.ssh\hvlab_user_ed25519.pub') {
+    Copy-VMFile -Name '<vm name>' -SourcePath $file -DestinationPath ('C:\hvlab-setup\' + (Split-Path -Leaf $file)) -CreateFullPath -FileSource Host
+}
+Disable-VMIntegrationService -VMName '<vm name>' -Name 'Guest Service Interface'   # optional, back to the default
+```
+
+`<operator home>` is the operator's `$HOME`. The integration service name is
+localized on hosts with another display language;
+`Get-VMIntegrationService -VMName '<vm name>'` lists the names.
+
+You can also skip the `.pub` files: `-AdminPublicKey` and `-UserPublicKey`
+accept the key text itself. In an enhanced session, paste the line that
+`Get-Content <operator home>\.ssh\hvlab_admin_ed25519.pub` prints on the host
+(and the same for the user key), in double quotes, in place of the file path.
+
+If the script came from a download in the guest, run `Unblock-File` on it.
+Then run in an elevated Windows PowerShell there:
+
+```powershell
+cd C:\hvlab-setup
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Install-HvLabGuestSsh.ps1 -AdminPublicKey .\hvlab_admin_ed25519.pub -StandardUser <guest-user> -UserPublicKey .\hvlab_user_ed25519.pub -AllowFrom <host address on the lab switch>
 ```
 
@@ -348,6 +385,9 @@ are checked on your host by the setup steps above, mainly
 
 Other repositories by the same author:
 
+- [windows-research-suite](https://github.com/y637F9QQ2x/windows-research-suite):
+  this lab and its sibling tools in one clone (git submodules), with a guide
+  to which tool fits which task.
 - [binja-agent-mcp](https://github.com/y637F9QQ2x/binja-agent-mcp): an MCP
   server for Binary Ninja, built for LLM agents.
 - [windbg-hyperv-mcp](https://github.com/y637F9QQ2x/windbg-hyperv-mcp): an MCP
@@ -359,6 +399,9 @@ Other repositories by the same author:
 - [winremote-session-ext](https://github.com/y637F9QQ2x/winremote-session-ext):
   an extension for winremote-mcp that reports the Windows logon session the
   server runs in and restricts how its HTTP endpoint can be exposed.
+- [agent-root-lock](https://github.com/y637F9QQ2x/agent-root-lock): a
+  PowerShell script that adds one NTFS deny entry to a repository root, so
+  that an AI coding agent cannot create files or folders directly in it.
 
 The author's blog: [y637f9qq2x.com](https://y637f9qq2x.com).
 

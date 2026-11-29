@@ -682,6 +682,31 @@ function Get-HvLabAclProblem {
     return $problems.ToArray()
 }
 
+function Format-HvLabPrincipal {
+    <#
+    .SYNOPSIS
+        Names a principal for a message: 'NT AUTHORITY\Authenticated Users,
+        S-1-5-11', or the SID alone when its name cannot be looked up.
+    .DESCRIPTION
+        The SID always comes last, so a message can still be matched by it.
+        The name only helps a person read the message; no check uses it.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Sid)
+    $name = $null
+    try {
+        $name = ([System.Security.Principal.SecurityIdentifier]::new($Sid)).Translate([System.Security.Principal.NTAccount]).Value
+    }
+    catch {
+        # An unknown or deleted account, or no domain controller in reach: the
+        # SID alone still names the principal.
+        $name = $null
+    }
+    if ($name -and $name -cne $Sid) { return "$name, $Sid" }
+    return $Sid
+}
+
 function Get-HvLabSecurityRightProblem {
     <#
     .SYNOPSIS
@@ -706,7 +731,7 @@ function Get-HvLabSecurityRightProblem {
         $problems.Add("$Label has no owner")
     }
     elseif ($script:SystemOwnerSids -notcontains $owner.Value) {
-        $problems.Add("$Label is owned by $($owner.Value), not by SYSTEM, Administrators or TrustedInstaller")
+        $problems.Add("$Label is owned by $(Format-HvLabPrincipal -Sid $owner.Value), not by SYSTEM, Administrators or TrustedInstaller")
     }
     foreach ($rule in $Security.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) {
         if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { continue }
@@ -715,7 +740,7 @@ function Get-HvLabSecurityRightProblem {
         if ($script:SystemOwnerSids -contains $sid) { continue }
         $rights = [int64]$rule.FileSystemRights -band 4294967295
         if (($rights -band $Mask) -ne 0) {
-            $problems.Add(('{0} grants {1} (0x{2:X8}) to {3}' -f $Label, $rule.FileSystemRights, $rights, $sid))
+            $problems.Add(('{0} grants {1} (0x{2:X8}) to {3}' -f $Label, $rule.FileSystemRights, $rights, (Format-HvLabPrincipal -Sid $sid)))
         }
     }
     return $problems.ToArray()
@@ -1387,6 +1412,14 @@ function Get-HvLabConfig {
     }
     if ($LifecycleOnly) { return [pscustomobject]$config }
 
+    # The example file holds <...> placeholders for the values only the user
+    # knows. Name them as placeholders, not as a format error.
+    foreach ($name in @('GuestAddress', 'AdminAccount', 'UserAccount')) {
+        $placeholder = [string](Get-HvLabPropertyValue -Object $raw -Name $name -Default '')
+        if ($placeholder -match '^<.*>$') {
+            throw "Config file '$Path': $name is still the placeholder '$placeholder' from config\hvlab.example.json; replace it (README, Install, step 2)."
+        }
+    }
     $address = [string](Get-HvLabPropertyValue -Object $raw -Name 'GuestAddress' -Default '')
     if (-not (Test-HvLabGuestAddress -Address $address)) { throw "Config file '$Path': GuestAddress must be an IPv4 address, an IPv6 address or a DNS name." }
     $admin = [string](Get-HvLabPropertyValue -Object $raw -Name 'AdminAccount' -Default '')
@@ -1749,7 +1782,7 @@ Export-ModuleMember -Function @(
     'Get-HvLabInstallRootProblem', 'Get-HvLabOperatorSidProblem', 'Get-HvLabSddl', 'Test-HvLabWriteAccess',
     'Get-HvLabSddlProblem', 'Get-HvLabWindowsPowerShellPath', 'Get-HvLabTaskArgument', 'Get-HvLabTaskXml',
     'Get-HvLabTaskXmlProblem', 'Initialize-HvLabTaskFolder', 'Get-HvLabRegisteredTaskProblem', 'Remove-HvLabTaskFolder',
-    'Register-HvLabTaskSet', 'Get-HvLabDirectorySecurity', 'Get-HvLabAclProblem', 'Get-HvLabSecurityRightProblem',
+    'Register-HvLabTaskSet', 'Get-HvLabDirectorySecurity', 'Get-HvLabAclProblem', 'Format-HvLabPrincipal', 'Get-HvLabSecurityRightProblem',
     'Get-HvLabFolderRightProblem', 'Get-HvLabAncestorProblem', 'Get-HvLabSearchPathProblem', 'Get-HvLabInstalledLabProblem',
     'Get-HvLabSecretFileProblem', 'Get-HvLabSecretFileFix', 'Test-HvLabRemoteAddress', 'Test-HvLabPortInList',
     'ConvertTo-HvLabUtc', 'ConvertTo-HvLabSafeText', 'ConvertFrom-HvLabWhoami', 'Get-HvLabRoleProblem',
