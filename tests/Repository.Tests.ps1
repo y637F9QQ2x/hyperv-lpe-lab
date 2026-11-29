@@ -69,6 +69,24 @@ Describe 'Repository files' {
         }
     }
 
+    It 'keeps native exit codes from becoming errors where the native argument passing is set' {
+        foreach ($name in @('HvLab.Common.psm1', 'Invoke-HvLabSsh.ps1', 'Test-HvLabKdnet.ps1', 'Get-HvLabCrashDump.ps1')) {
+            $tokens = $null
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root "host\$name"), [ref]$tokens, [ref]$errors)
+            # Top level only: a function body is a nested script block and is
+            # not searched, because a setting there covers that function alone.
+            $set = @($ast.FindAll({
+                        param($node)
+                        $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                        $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                        $node.Left.VariablePath.UserPath -match '^(script:)?PSNativeCommandUseErrorActionPreference$' -and
+                        $node.Right.Extent.Text -eq '$false'
+                    }, $false))
+            Assert-HvLabEqual 1 $set.Count "$name sets PSNativeCommandUseErrorActionPreference to `$false at the top level"
+        }
+    }
+
     It 'gives every script comment-based help' {
         foreach ($file in @($scripts | Where-Object { $_.Extension -eq '.ps1' -and $_.DirectoryName -notmatch '\\tests$' })) {
             $text = [System.IO.File]::ReadAllText($file.FullName)

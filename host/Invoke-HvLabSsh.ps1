@@ -117,6 +117,9 @@ param(
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 $script:PSNativeCommandArgumentPassing = 'Standard'
+# Exit codes of native commands are checked by the code that runs them, so a
+# nonzero one must not turn into an error, whatever the caller's session sets.
+$script:PSNativeCommandUseErrorActionPreference = $false
 Import-Module (Join-Path $PSScriptRoot 'HvLab.Common.psm1') -Force
 
 function Exit-HvLab {

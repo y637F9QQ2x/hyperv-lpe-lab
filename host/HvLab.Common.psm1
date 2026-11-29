@@ -18,6 +18,9 @@
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 $script:PSNativeCommandArgumentPassing = 'Standard'
+# Exit codes of native commands are checked by the code that runs them, so a
+# nonzero one must not turn into an error, whatever the caller's session sets.
+$script:PSNativeCommandUseErrorActionPreference = $false
 
 $script:Actions = @('Start', 'Stop', 'TurnOff', 'Pause', 'Resume', 'Status')
 $script:TaskRootName = 'HyperVLpeLab'
