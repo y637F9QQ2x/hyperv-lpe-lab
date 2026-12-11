@@ -393,6 +393,9 @@ Other repositories by the same author:
 - [windbg-hyperv-mcp](https://github.com/y637F9QQ2x/windbg-hyperv-mcp): an MCP
   server for Windows kernel and user-mode debugging of one Hyper-V guest. It
   runs this lab's VM tasks.
+- [ntscope-mcp](https://github.com/y637F9QQ2x/ntscope-mcp): a read-only MCP
+  server that reports the live NT state of one Windows guest to LLM agents
+  (processes, tokens, handles, objects, pipes, ALPC, services, AccessCheck).
 - [win-agent-probes](https://github.com/y637F9QQ2x/win-agent-probes):
   PowerShell probes for Windows security research; each prints one JSON
   document.
