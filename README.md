@@ -8,18 +8,16 @@ It is plain PowerShell: no service, no MCP server and no network listener on
 the host. The only inbound firewall rule it can add on the host is the
 optional KDNET UDP rule for your debugger.
 
-- **VM lifecycle without elevation.** One host account (the operator) can
-  start, stop, turn off, pause, resume and query one named VM with UAC left
-  on. An administrator registers six on-demand scheduled tasks once; each runs
-  a fixed script as SYSTEM and takes no input from the operator.
-- **Guest commands as admin or as a standard user.** Key-based SSH with one
-  key per role, no password fallback, a pinned host key, no agent or port
-  forwarding, and a session report (integrity level, groups, privileges,
-  logon type, session id) that must fit the role.
-- **KDNET preflight.** A check of the guest boot settings, the key, the
-  running boot and the host firewall before you connect a kernel debugger.
-- **Crash dump retrieval.** Copies the newest (or a chosen) dump to the host
-  and accepts it only when the SHA-256 in the guest and on the host match.
+The operator account can start, stop, turn off, pause, resume and query one
+named VM with UAC left on. An administrator registers six on-demand scheduled
+tasks once; each runs a fixed script as SYSTEM and takes no input from the
+operator. Guest commands run over key-based SSH with one key per role, no
+password fallback, a pinned host key, no agent or port forwarding, and a
+session report (integrity level, groups, privileges, logon type, session id)
+that must fit the role. A KDNET preflight checks the guest boot settings, the
+key, the running boot and the host firewall before you connect a kernel
+debugger. Crash dump retrieval copies the newest (or a chosen) dump to the
+host and accepts it only when the SHA-256 in the guest and on the host match.
 
 Before you install anything, read [docs/trust-model.md](docs/trust-model.md).
 
